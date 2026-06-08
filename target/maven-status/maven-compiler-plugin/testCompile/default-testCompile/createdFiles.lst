@@ -1,0 +1,4 @@
+com/example/products/contract/ContractVerifierBase.class
+com/example/products/ProductControllerIT.class
+com/example/products/ProductApiE2ETest.class
+com/example/products/ProductServiceTest.class

@@ -1,0 +1,119 @@
+# =============================================================================
+#  Pipeline GitLab CI/CD — pirâmide de testes mapeada nos estágios da esteira.
+#  Princípio fail fast: do mais barato/rápido ao mais caro/lento.
+# =============================================================================
+
+stages:
+  - build
+  - test
+  - integration-test
+  - security
+  - deploy
+  - performance
+
+variables:
+  # Cache do Maven dentro do workspace para ser compartilhado entre jobs.
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository -Dstyle.color=always"
+  MAVEN_CLI_OPTS: "--batch-mode --errors --show-version --no-transfer-progress"
+
+# Imagem padrão: Maven + JDK 21.
+image: maven:3.9-eclipse-temurin-21
+
+# Cache do repositório local do Maven entre todos os jobs.
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - .m2/repository
+
+# Templates nativos de segurança do GitLab (rodam no stage `security`).
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Dependency-Scanning.gitlab-ci.yml
+
+# -----------------------------------------------------------------------------
+# BUILD — apenas compila. Falha aqui = falha barata.
+# -----------------------------------------------------------------------------
+build:
+  stage: build
+  script:
+    - mvn $MAVEN_CLI_OPTS compile
+
+# -----------------------------------------------------------------------------
+# UNIT-TEST — unitários + testes de contrato gerados (Surefire).
+# Portão de cobertura (JaCoCo) + relatório JUnit.
+# -----------------------------------------------------------------------------
+unit-test:
+  stage: test
+  script:
+    # Roda unitários + testes de contrato gerados (Surefire).
+    - mvn $MAVEN_CLI_OPTS test
+    # Gera o relatório JaCoCo e imprime a cobertura para o regex de coverage ler.
+    - mvn $MAVEN_CLI_OPTS jacoco:report
+    - |
+      awk -F, '{ instructions += $4 + $5; covered += $5 }
+        END { printf "Total coverage: %.2f%%\n", covered / instructions * 100 }' \
+        target/site/jacoco/jacoco.csv
+  coverage: '/Total coverage: \d+\.\d+%/'
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - target/surefire-reports/TEST-*.xml
+    paths:
+      - target/site/jacoco/
+
+# -----------------------------------------------------------------------------
+# INTEGRATION-TEST — *IT com Testcontainers (PostgreSQL real).
+# Requer Docker-in-Docker. NÃO reroda os unitários (-Dsurefire.skip=true).
+# -----------------------------------------------------------------------------
+integration-test:
+  stage: integration-test
+  services:
+    - docker:dind
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    TESTCONTAINERS_RYUK_DISABLED: "true"
+  script:
+    - mvn $MAVEN_CLI_OPTS verify -Dsurefire.skip=true
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - target/failsafe-reports/TEST-*.xml
+
+# -----------------------------------------------------------------------------
+# DEPLOY — placeholder de deploy + smoke test E2E (REST Assured).
+# Só roda na branch main.
+# -----------------------------------------------------------------------------
+deploy:
+  stage: deploy
+  variables:
+    APP_URL: "http://product-service:8080"
+  script:
+    - echo "Deploy do product-service para o ambiente alvo... (placeholder)"
+    # Smoke test E2E contra o serviço recém-implantado.
+    - mvn $MAVEN_CLI_OPTS test -Dgroups=e2e -DexcludedGroups= -DbaseUrl=$APP_URL
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# -----------------------------------------------------------------------------
+# PERFORMANCE — testes de carga com k6 contra o serviço implantado.
+# Caro: roda APENAS em pipelines agendados ou via disparo manual.
+# -----------------------------------------------------------------------------
+performance:
+  stage: performance
+  image:
+    name: grafana/k6:latest
+    entrypoint: [""]
+  variables:
+    APP_URL: "http://product-service:8080"
+  script:
+    - k6 run -e BASE_URL=$APP_URL --summary-export=load-perf.json k6/load-test.js
+  artifacts:
+    reports:
+      load_performance: load-perf.json
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - when: manual
+      allow_failure: true

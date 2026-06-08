@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>product-service</artifactId>
+    <version>1.0.0</version>
+    <name>product-service</name>
+    <description>Microsserviço de exemplo da pirâmide de testes com pipeline GitLab CI/CD</description>
+
+    <properties>
+        <java.version>21</java.version>
+        <!--
+          BOM do Spring Cloud compatível com Spring Boot 3.3.x.
+          2023.0.x ("Leyton") é a linha alinhada ao Boot 3.2/3.3.
+        -->
+        <spring-cloud.version>2023.0.3</spring-cloud.version>
+
+        <!--
+          Override do Testcontainers: a versão gerenciada pelo Boot 3.3.5 (1.19.x)
+          traz um docker-java antigo que não negocia a API mínima de daemons
+          Docker recentes (Engine >= 25, MinAPI 1.40). A linha 1.20.x resolve.
+        -->
+        <testcontainers.version>1.20.6</testcontainers.version>
+
+        <!--
+          Tag JUnit5 a ser EXCLUÍDA do build padrão (Surefire e Failsafe leem
+          esta propriedade automaticamente). Por padrão excluímos "e2e", de modo
+          que os smoke tests não rodam em `mvn test`/`mvn verify`. Para rodá-los
+          isoladamente, limpe a propriedade: -DexcludedGroups= -Dgroups=e2e
+        -->
+        <excludedGroups>e2e</excludedGroups>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- ======================= Runtime ======================= -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- ======================= Testes ======================= -->
+        <!-- JUnit 5 + Mockito + Spring Test + (rest-assured mockmvc via contract) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Testcontainers: PostgreSQL real para os testes de integração (*IT) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Spring Cloud Contract (lado produtor): gera testes e stubs -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-contract-verifier</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- REST Assured para os testes E2E / smoke (contra serviço implantado) -->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>rest-assured</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Empacotamento Spring Boot -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!--
+              SUREFIRE — testes UNITÁRIOS (e contrato gerado).
+              Convenção: inclui apenas *Test. A tag "e2e" é excluída via
+              propriedade ${excludedGroups} (default = e2e).
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <includes>
+                        <include>**/*Test.java</include>
+                    </includes>
+                    <!-- Permite `mvn verify -Dsurefire.skip=true` (só integração) -->
+                    <skip>${surefire.skip}</skip>
+                </configuration>
+            </plugin>
+
+            <!--
+              FAILSAFE — testes de INTEGRAÇÃO.
+              Convenção: inclui apenas *IT. Vinculado a integration-test/verify.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <includes>
+                        <include>**/*IT.java</include>
+                    </includes>
+                    <!--
+                      Fixa a versão da API do docker-java usada pelo Testcontainers.
+                      Daemons Docker recentes (Engine >= 29) exigem MinAPI 1.40 e
+                      rejeitam (HTTP 400) o default antigo do docker-java (1.32).
+                      Setado como system property (não em argLine) para não
+                      sobrescrever o agente do JaCoCo.
+                    -->
+                    <systemPropertyVariables>
+                        <api.version>1.43</api.version>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>integration-tests</id>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- JaCoCo — cobertura -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!--
+              Spring Cloud Contract — lado PRODUTOR.
+              Lê contratos YAML em src/test/resources/contracts/, gera testes
+              JUnit5 (que rodam no Surefire) e o stub JAR publicável.
+            -->
+            <plugin>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+                <version>4.1.4</version>
+                <extensions>true</extensions>
+                <configuration>
+                    <testFramework>JUNIT5</testFramework>
+                    <baseClassForTests>com.example.products.contract.ContractVerifierBase</baseClassForTests>
+                    <contractsDirectory>${project.basedir}/src/test/resources/contracts</contractsDirectory>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

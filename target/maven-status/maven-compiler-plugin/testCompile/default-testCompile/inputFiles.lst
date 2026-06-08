@@ -1,0 +1,4 @@
+/home/ribolli1/projetos/cicd-testes/product-service/src/test/java/com/example/products/ProductApiE2ETest.java
+/home/ribolli1/projetos/cicd-testes/product-service/src/test/java/com/example/products/ProductControllerIT.java
+/home/ribolli1/projetos/cicd-testes/product-service/src/test/java/com/example/products/ProductServiceTest.java
+/home/ribolli1/projetos/cicd-testes/product-service/src/test/java/com/example/products/contract/ContractVerifierBase.java

@@ -1,0 +1,23 @@
+description: "Deve retornar o produto de id 1 com status 200"
+name: shouldReturnProduct
+request:
+  method: GET
+  url: /products/1
+response:
+  status: 200
+  headers:
+    Content-Type: "application/json"
+  body:
+    id: 1
+    name: "Laptop"
+    price: 1500.00
+  matchers:
+    body:
+      - path: $.id
+        type: by_regex
+        value: "[0-9]+"
+      - path: $.name
+        type: by_type
+      - path: $.price
+        type: by_regex
+        value: "[0-9]+(\\.[0-9]+)?"

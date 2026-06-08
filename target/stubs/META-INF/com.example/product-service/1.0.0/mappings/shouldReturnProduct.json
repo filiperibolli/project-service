@@ -1,0 +1,16 @@
+{
+  "id" : "c5edcfc0-7d4b-4851-8e5a-edb64a638c83",
+  "request" : {
+    "urlPath" : "/products/1",
+    "method" : "GET"
+  },
+  "response" : {
+    "status" : 200,
+    "body" : "{\"id\":1,\"name\":\"Laptop\",\"price\":1500.0}",
+    "headers" : {
+      "Content-Type" : "application/json"
+    },
+    "transformers" : [ "response-template", "spring-cloud-contract" ]
+  },
+  "uuid" : "c5edcfc0-7d4b-4851-8e5a-edb64a638c83"
+}
